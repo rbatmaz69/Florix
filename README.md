@@ -50,14 +50,102 @@ Requires the Android SDK (API 35) and JDK 17+ (Android Studio's bundled JBR work
 # build the debug APK
 ./gradlew :app:assembleDebug
 
-# install on a connected device / emulator
+# install on a connected device / emulator and launch
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.florix.launcher/.MainActivity
 ```
 
-**Tip for the emulator:** the desktop is sized for a large screen. Use a landscape
-window and lower the density so dp ≈ px (`adb shell wm density 160`) to preview it at
-monitor scale. Reset with `adb shell wm density reset`.
+## 🔏 Release build & signing
 
-To use Florix as the actual home launcher, set it as the default Home app in
-Android Settings → Apps → Default apps → Home app.
+Florix is signed with a local release keystore. The signing credentials are read from
+`keystore.properties` at the repo root (gitignored, never committed), and the keystore
+itself lives in `keystore/` (also gitignored).
+
+> ⚠️ The default key/password below are for **personal device testing only**, not for
+> Play Store publishing. For a real release, regenerate with a strong password and back
+> up the `.jks` safely — losing it means you can never update the installed app.
+
+**1. (Already done in this repo) Generate the keystore** — recreate it like this if needed:
+
+```bash
+keytool -genkeypair -v \
+  -keystore keystore/florix-release.jks \
+  -alias florix -keyalg RSA -keysize 2048 -validity 10000 \
+  -storepass florix123 -keypass florix123 \
+  -dname "CN=Florix, OU=Dev, O=Florix, C=DE"
+```
+
+**2. `keystore.properties`** (repo root) tells Gradle where the key is:
+
+```properties
+storeFile=keystore/florix-release.jks
+storePassword=florix123
+keyAlias=florix
+keyPassword=florix123
+```
+
+**3. Build the signed release APK:**
+
+```bash
+./gradlew :app:assembleRelease
+# output: app/build/outputs/apk/release/app-release.apk
+```
+
+**4. Verify the signature (optional):**
+
+```bash
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs \
+  app/build/outputs/apk/release/app-release.apk
+# expect: "Verifies" + Signer #1 certificate DN: CN=Florix ...
+```
+
+## 📱 Install on a physical device
+
+Enable **Developer options → USB debugging** on the phone, connect it over USB, accept
+the debugging prompt, then:
+
+```bash
+adb devices                                              # confirm the phone is listed
+adb install -r app/build/outputs/apk/release/app-release.apk
+adb shell am start -n com.florix.launcher/.MainActivity  # or open "Florix" from the app list
+```
+
+If you previously installed the **debug** build, uninstall it first — debug and release
+are signed with different keys and Android refuses to replace one with the other:
+
+```bash
+adb uninstall com.florix.launcher
+```
+
+You can also just copy `app-release.apk` to the phone and tap it (allow "install from
+unknown sources" for your file manager).
+
+To make Florix the device desktop, set it as the default **Home app**:
+Android **Settings → Apps → Default apps → Home app → Florix**.
+
+## 🧪 Command cheat-sheet
+
+| Task | Command |
+|------|---------|
+| Build debug APK | `./gradlew :app:assembleDebug` |
+| Build signed release APK | `./gradlew :app:assembleRelease` |
+| Clean build | `./gradlew clean` |
+| List connected devices | `adb devices` |
+| Install (replace) | `adb install -r <path-to-apk>` |
+| Uninstall | `adb uninstall com.florix.launcher` |
+| Launch | `adb shell am start -n com.florix.launcher/.MainActivity` |
+| View logs | `adb logcat --pid=$(adb shell pidof com.florix.launcher)` |
+| Verify APK signature | `"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs <apk>` |
+| Screenshot device | `adb exec-out screencap -p > shot.png` |
+
+**Emulator preview tip:** the desktop is sized for a large monitor. Run the emulator in
+**landscape** and lower the density so dp ≈ px for a true desktop-scale view:
+
+```bash
+adb shell wm density 160     # desktop-scale preview
+adb shell wm density reset   # restore
+```
+
+APK output paths:
+- Debug: `app/build/outputs/apk/debug/app-debug.apk`
+- Release: `app/build/outputs/apk/release/app-release.apk`
