@@ -11,10 +11,15 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import com.florix.launcher.data.AppRepository
 import com.florix.launcher.display.DesktopPresentation
 import com.florix.launcher.ui.DesktopRoot
 import com.florix.launcher.ui.PhoneCompanion
 import com.florix.launcher.ui.theme.FlorixTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -35,12 +40,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        loadInstalledApps()
         setContent {
             FlorixTheme(dark = vm.dark, accent = vm.accent) {
                 // When a monitor is attached, the desktop lives on it (via the
                 // Presentation) and the phone shows the companion surface.
                 // Otherwise the phone screen itself hosts the desktop.
                 if (externalActive) PhoneCompanion(vm) else DesktopRoot(vm)
+            }
+        }
+    }
+
+    /** Load real installed apps off the main thread and publish them to the shared VM. */
+    private fun loadInstalledApps() {
+        lifecycleScope.launch {
+            val apps = withContext(Dispatchers.IO) { AppRepository.loadApps(applicationContext) }
+            vm.installedApps = apps
+            if (vm.favorites.isEmpty()) {
+                vm.favorites = apps.take(7).map { it.packageName }
             }
         }
     }

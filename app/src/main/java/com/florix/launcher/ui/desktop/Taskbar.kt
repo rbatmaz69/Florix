@@ -27,22 +27,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.florix.launcher.LauncherViewModel
-import com.florix.launcher.model.appById
-import com.florix.launcher.ui.theme.AppTile
+import com.florix.launcher.data.AppRepository
+import com.florix.launcher.ui.components.AppIcon
 import com.florix.launcher.ui.theme.LocalFlorix
 import com.florix.launcher.ui.theme.Sym
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val pinnedIds = listOf("files", "browser", "mail", "photos", "docs", "music", "settings")
-
 @Composable
 fun Taskbar(vm: LauncherViewModel) {
     val c = LocalFlorix.current
-    val top = vm.topZ()
-    val runningIds = vm.windows.map { it.app }
-    val barIds = (pinnedIds + runningIds.filter { it !in pinnedIds }).distinct()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val barApps = vm.favorites.mapNotNull { vm.appByPackage(it) }
 
     Row(
         Modifier.fillMaxWidth().height(64.dp)
@@ -61,30 +58,16 @@ fun Taskbar(vm: LauncherViewModel) {
 
         Box(Modifier.width(1.dp).height(32.dp).background(c.outlineVar))
 
-        // running / pinned apps
+        // pinned apps
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            barIds.forEach { id ->
-                val app = appById(id)
-                val win = vm.windows.firstOrNull { it.app == id }
-                val running = win != null
-                val active = running && win!!.z == top && !win.min
+            barApps.forEach { app ->
                 Box(
                     Modifier.clip(RoundedCornerShape(13.dp))
-                        .background(if (active) c.surfaceHigh else Color.Transparent)
-                        .clickable { vm.taskClick(id) }
+                        .clickable { AppRepository.launchApp(context, app.packageName) }
                         .padding(5.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        AppTile(app.hue, app.icon, tileSize = 38.dp, radius = 11.dp, glyphSize = 23)
-                    }
-                    if (running) {
-                        Box(
-                            Modifier.align(Alignment.BottomCenter)
-                                .width(if (active) 14.dp else 5.dp).height(3.5.dp)
-                                .clip(RoundedCornerShape(3.dp)).background(c.primary)
-                        )
-                    }
+                    AppIcon(app, size = 38.dp)
                 }
             }
         }

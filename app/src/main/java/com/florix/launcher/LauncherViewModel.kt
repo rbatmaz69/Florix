@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.ViewModel
+import com.florix.launcher.data.InstalledApp
 import com.florix.launcher.model.AppKind
 import com.florix.launcher.model.Toggles
 import com.florix.launcher.model.WinRect
@@ -50,14 +51,17 @@ class LauncherViewModel : ViewModel() {
     var areaW by mutableStateOf(1280f)
     var areaH by mutableStateOf(680f)
 
-    // --- windowing ---
+    // --- real installed apps (DeX step 1) ---
+    var installedApps by mutableStateOf<List<InstalledApp>>(emptyList())
+    var favorites by mutableStateOf<List<String>>(emptyList())  // pinned package names
+
+    fun appByPackage(pkg: String): InstalledApp? = installedApps.firstOrNull { it.packageName == pkg }
+
+    // --- windowing (used by Florix's own built-in screens; real apps launch externally) ---
     var maxZ by mutableStateOf(20)
     var snapFor by mutableStateOf<String?>(null)
     var snapPreview by mutableStateOf<SnapZone?>(null)
-    val windows = mutableStateListOf(
-        WindowState("w1", "files", 80f, 64f, 600f, 430f, 11),
-        WindowState("w2", "photos", 730f, 150f, 600f, 420f, 12),
-    )
+    val windows = mutableStateListOf<WindowState>()
 
     // --- settings / quick settings ---
     var settingsTab by mutableStateOf("Display")

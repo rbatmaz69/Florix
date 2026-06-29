@@ -27,25 +27,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.florix.launcher.LauncherViewModel
-import com.florix.launcher.model.FLORIX_APPS
+import com.florix.launcher.data.AppRepository
+import com.florix.launcher.ui.components.AppIcon
 import com.florix.launcher.ui.components.hoverBg
-import com.florix.launcher.ui.theme.AppTile
 import com.florix.launcher.ui.theme.LocalFlorix
 import com.florix.launcher.ui.theme.Sym
 
-private val categories = listOf("All", "Productivity", "Media", "System")
+private val categories = listOf("All", "Apps", "System")
 
 @Composable
 fun StartMenu(vm: LauncherViewModel) {
     val c = LocalFlorix.current
+    val context = LocalContext.current
     val q = vm.query.trim().lowercase()
-    val apps = FLORIX_APPS.filter {
-        (vm.category == "All" || it.cat == vm.category) && (q.isEmpty() || it.name.lowercase().contains(q))
+    val apps = vm.installedApps.filter {
+        val catOk = when (vm.category) {
+            "Apps" -> !it.isSystem
+            "System" -> it.isSystem
+            else -> true
+        }
+        catOk && (q.isEmpty() || it.label.lowercase().contains(q))
     }
     val drawerLabel = if (q.isNotEmpty()) "RESULTS" else if (vm.category == "All") "ALL APPS" else vm.category.uppercase()
 
@@ -98,15 +105,22 @@ fun StartMenu(vm: LauncherViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(apps) { app ->
+                items(apps, key = { it.packageName }) { app ->
                     Column(
                         Modifier.clip(RoundedCornerShape(18.dp)).hoverBg(c.surfaceHigh, RoundedCornerShape(18.dp))
-                            .clickable { vm.openApp(app.id) }.padding(horizontal = 6.dp, vertical = 14.dp),
+                            .clickable {
+                                AppRepository.launchApp(context, app.packageName)
+                                vm.closeOverlays()
+                            }
+                            .padding(horizontal = 6.dp, vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
-                        AppTile(app.hue, app.icon, tileSize = 52.dp, radius = 15.dp, glyphSize = 28)
-                        Text(app.name, fontSize = 12.sp, color = c.onSurface, maxLines = 1)
+                        AppIcon(app, size = 52.dp)
+                        Text(
+                            app.label, fontSize = 12.sp, color = c.onSurface, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
