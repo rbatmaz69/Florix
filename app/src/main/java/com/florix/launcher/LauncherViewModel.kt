@@ -56,6 +56,17 @@ class LauncherViewModel : ViewModel() {
     var areaW by mutableStateOf(1280f)
     var areaH by mutableStateOf(680f)
 
+    // --- full screen geometry (areaW/areaH exclude the taskbar strip; the
+    // cursor needs to be able to reach the whole screen, taskbar included) ---
+    var screenW by mutableStateOf(1280f)
+    var screenH by mutableStateOf(744f)
+
+    // --- phone-as-touchpad: cursor lives in desktop dp space, shared between
+    // the PhoneCompanion touchpad surface and DesktopRoot's cursor indicator ---
+    var cursorPos by mutableStateOf(Offset(screenW / 2, screenH / 2))
+    var cursorVisible by mutableStateOf(false)
+    var onRemoteTap: ((Float, Float) -> Unit)? = null
+
     // --- real installed apps (DeX step 1), process-scoped via FlorixState (DeX step 2) ---
     var installedApps: List<InstalledApp>
         get() = FlorixState.installedApps

@@ -3,7 +3,9 @@ package com.florix.launcher.display
 import android.app.Presentation
 import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Display
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -38,5 +40,25 @@ class DesktopPresentation(
             }
         }
         setContentView(composeView)
+
+        // Bridges taps from the phone's touchpad surface into real touch
+        // events on this window, so the existing clickable composables
+        // (Start menu, icons, taskbar...) react exactly as if tapped directly.
+        vm.onRemoteTap = { xDp, yDp ->
+            val density = context.resources.displayMetrics.density
+            val xPx = xDp * density
+            val yPx = yDp * density
+            val t = SystemClock.uptimeMillis()
+            val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, xPx, yPx, 0)
+            val up = MotionEvent.obtain(t, t + 10, MotionEvent.ACTION_UP, xPx, yPx, 0)
+            composeView.dispatchTouchEvent(down)
+            composeView.dispatchTouchEvent(up)
+            down.recycle()
+            up.recycle()
+        }
+        setOnDismissListener {
+            vm.onRemoteTap = null
+            vm.cursorVisible = false
+        }
     }
 }

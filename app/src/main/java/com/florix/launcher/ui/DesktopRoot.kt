@@ -60,6 +60,9 @@ fun DesktopRoot(vm: LauncherViewModel, desktopModeActive: Boolean = false) {
     Box(
         Modifier.fillMaxSize().background(c.surface)
             .focusRequester(focus).focusable()
+            .onSizeChanged {
+                with(density) { vm.screenW = it.width.toDp().value; vm.screenH = it.height.toDp().value }
+            }
             .onKeyEvent { ke ->
                 if (ke.type == KeyEventType.KeyDown) when (ke.key) {
                     Key.Escape -> { vm.closeOverlays(); vm.snapFor = null; true }
@@ -128,6 +131,23 @@ fun DesktopRoot(vm: LauncherViewModel, desktopModeActive: Boolean = false) {
         if (vm.ctx != null) ContextMenu(vm)
         if (vm.connection) ConnectionScreen(vm)
         if (desktopModeActive) OverlayPermissionPrompt()
+
+        // remote cursor, driven by the phone's touchpad surface (PhoneCompanion)
+        if (vm.cursorVisible) {
+            Box(
+                Modifier
+                    .offset(x = (vm.cursorPos.x - 8).dp, y = (vm.cursorPos.y - 8).dp)
+                    .size(16.dp)
+                    .drawBehind {
+                        drawCircle(color = Color.White, radius = size.minDimension / 2)
+                        drawCircle(
+                            color = c.primary,
+                            radius = size.minDimension / 2,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()),
+                        )
+                    }
+            )
+        }
     }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
