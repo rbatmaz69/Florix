@@ -26,6 +26,9 @@ data class WindowState(
     val prev: WinRect? = null,
 )
 
+/** A real external app launched through Florix, tracked for the recents/running-apps UI. */
+data class RunningApp(val packageName: String, val launchedAt: Long = System.currentTimeMillis())
+
 enum class SnapZone { Left, Right, Full, TL, TR, BL, BR }
 
 data class Toggles(

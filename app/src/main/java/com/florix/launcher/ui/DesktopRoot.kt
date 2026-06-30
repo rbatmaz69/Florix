@@ -39,6 +39,7 @@ import com.florix.launcher.ui.desktop.Taskbar
 import com.florix.launcher.ui.desktop.WindowFrame
 import com.florix.launcher.ui.overlays.ConnectionScreen
 import com.florix.launcher.ui.overlays.ContextMenu
+import com.florix.launcher.ui.overlays.OverlayPermissionPrompt
 import com.florix.launcher.ui.overlays.QuickSettings
 import com.florix.launcher.ui.overlays.StartMenu
 import com.florix.launcher.ui.overlays.TaskView
@@ -47,7 +48,7 @@ import com.florix.launcher.ui.theme.oklch
 import kotlinx.coroutines.delay
 
 @Composable
-fun DesktopRoot(vm: LauncherViewModel) {
+fun DesktopRoot(vm: LauncherViewModel, desktopModeActive: Boolean = false) {
     val c = LocalFlorix.current
     val density = LocalDensity.current
     val focus = remember { FocusRequester() }
@@ -126,6 +127,7 @@ fun DesktopRoot(vm: LauncherViewModel) {
         if (vm.taskView) TaskView(vm)
         if (vm.ctx != null) ContextMenu(vm)
         if (vm.connection) ConnectionScreen(vm)
+        if (desktopModeActive) OverlayPermissionPrompt()
     }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }

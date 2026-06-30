@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.ViewModel
+import com.florix.launcher.data.FlorixState
 import com.florix.launcher.data.InstalledApp
 import com.florix.launcher.model.AppKind
 import com.florix.launcher.model.Toggles
@@ -27,9 +28,13 @@ import kotlin.math.min
  */
 class LauncherViewModel : ViewModel() {
 
-    // --- appearance ---
-    var dark by mutableStateOf(false)
-    var accent by mutableStateOf(Accent.Violet)
+    // --- appearance (process-scoped so the overlay taskbar's Service can match the theme) ---
+    var dark: Boolean
+        get() = FlorixState.dark
+        set(value) { FlorixState.dark = value }
+    var accent: Accent
+        get() = FlorixState.accent
+        set(value) { FlorixState.accent = value }
 
     // --- session / connection ---
     var connection by mutableStateOf(true)
@@ -51,11 +56,15 @@ class LauncherViewModel : ViewModel() {
     var areaW by mutableStateOf(1280f)
     var areaH by mutableStateOf(680f)
 
-    // --- real installed apps (DeX step 1) ---
-    var installedApps by mutableStateOf<List<InstalledApp>>(emptyList())
-    var favorites by mutableStateOf<List<String>>(emptyList())  // pinned package names
+    // --- real installed apps (DeX step 1), process-scoped via FlorixState (DeX step 2) ---
+    var installedApps: List<InstalledApp>
+        get() = FlorixState.installedApps
+        set(value) { FlorixState.installedApps = value }
+    var favorites: List<String>  // pinned package names
+        get() = FlorixState.favorites
+        set(value) { FlorixState.favorites = value }
 
-    fun appByPackage(pkg: String): InstalledApp? = installedApps.firstOrNull { it.packageName == pkg }
+    fun appByPackage(pkg: String): InstalledApp? = FlorixState.appByPackage(pkg)
 
     // --- windowing (used by Florix's own built-in screens; real apps launch externally) ---
     var maxZ by mutableStateOf(20)

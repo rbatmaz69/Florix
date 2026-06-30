@@ -33,7 +33,7 @@ class DesktopPresentation(
             setViewTreeSavedStateRegistryOwner(activity)
             setContent {
                 FlorixTheme(dark = vm.dark, accent = vm.accent) {
-                    DesktopRoot(vm)
+                    DesktopRoot(vm, desktopModeActive = true)
                 }
             }
         }

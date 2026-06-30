@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.florix.launcher.data.AppRepository
 import com.florix.launcher.display.DesktopPresentation
+import com.florix.launcher.service.OverlayTaskbarService
 import com.florix.launcher.ui.DesktopRoot
 import com.florix.launcher.ui.PhoneCompanion
 import com.florix.launcher.ui.theme.FlorixTheme
@@ -40,6 +41,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        // Registered here (not onResume) so an external-display removal is detected
+        // promptly even while an externally launched app — not Florix — has focus;
+        // the overlay taskbar service's stop-on-undock depends on this.
+        displayManager.registerDisplayListener(displayListener, null)
         loadInstalledApps()
         setContent {
             FlorixTheme(dark = vm.dark, accent = vm.accent) {
@@ -64,17 +69,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        displayManager.registerDisplayListener(displayListener, null)
+        // Also re-checks the overlay permission via syncExternalDisplay() ->
+        // startIfPermitted(), so returning from the Settings grant screen starts
+        // the service immediately.
         syncExternalDisplay()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        displayManager.unregisterDisplayListener(displayListener)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        displayManager.unregisterDisplayListener(displayListener)
         presentation?.dismiss()
         presentation = null
     }
@@ -93,10 +96,12 @@ class MainActivity : ComponentActivity() {
                 presentation = DesktopPresentation(this, ext, vm).also { it.show() }
             }
             externalActive = true
+            OverlayTaskbarService.startIfPermitted(this)
         } else {
             presentation?.dismiss()
             presentation = null
             externalActive = false
+            OverlayTaskbarService.stop(this)
         }
     }
 }

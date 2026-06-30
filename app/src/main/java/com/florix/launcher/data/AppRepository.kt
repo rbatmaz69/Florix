@@ -47,6 +47,7 @@ object AppRepository {
         }
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(launch) }
+            .onSuccess { FlorixState.trackLaunch(packageName) }
             .onFailure { Log.w("Florix", "Failed to launch $packageName", it) }
     }
 }
