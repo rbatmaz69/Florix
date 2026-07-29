@@ -52,6 +52,7 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Persistent desktop-mode taskbar overlay shown while docked to an external display" />
         </service>
+
     </application>
 
 </manifest>

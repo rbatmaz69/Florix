@@ -78,5 +78,9 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
 
+    // Deliberately no Shizuku, no Mi-Freeform and no hidden-API bypass: Florix uses public
+    // APIs only. That rules out forcing a resolution or launching apps as shell, which is a
+    // conscious trade-off, not an oversight.
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

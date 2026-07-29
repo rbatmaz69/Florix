@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.florix.launcher.LauncherViewModel
 import com.florix.launcher.data.AppRepository
 import com.florix.launcher.data.FlorixState
+import com.florix.launcher.model.WinRect
 import com.florix.launcher.model.appById
 import com.florix.launcher.ui.components.AppIcon
 import com.florix.launcher.ui.components.PlaceholderBox
@@ -87,7 +88,8 @@ fun TaskView(vm: LauncherViewModel) {
                     Column(
                         Modifier.width(300.dp).clip(RoundedCornerShape(18.dp)).background(c.surface)
                             .clickable {
-                                AppRepository.launchApp(context, app.packageName)
+                                vm.focusRunning(app.packageName)
+                                AppRepository.launchApp(context, app.packageName, WinRect(running.x, running.y, running.w, running.h))
                                 vm.taskView = false
                             },
                     ) {

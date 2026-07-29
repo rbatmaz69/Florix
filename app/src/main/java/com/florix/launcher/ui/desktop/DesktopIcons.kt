@@ -42,9 +42,10 @@ fun DesktopIcons(vm: LauncherViewModel) {
                 Modifier.width(92.dp).clip(RoundedCornerShape(14.dp))
                     .hoverBg(Color(0x297D6EA0), RoundedCornerShape(14.dp))
                     .pointerInput(app.packageName) {
+                        // A normal tap opens the app as a real freeform system window (the goal).
                         detectTapGestures(
-                            onTap = { AppRepository.launchApp(context, app.packageName) },
-                            onDoubleTap = { AppRepository.launchApp(context, app.packageName) },
+                            onTap = { AppRepository.launchApp(context, app.packageName, vm.nextCascadePosition()) },
+                            onDoubleTap = { AppRepository.launchApp(context, app.packageName, vm.nextCascadePosition()) },
                         )
                     }
                     .padding(horizontal = 4.dp, vertical = 8.dp),

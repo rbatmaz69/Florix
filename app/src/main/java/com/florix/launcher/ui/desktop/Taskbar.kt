@@ -63,7 +63,7 @@ fun Taskbar(vm: LauncherViewModel) {
             barApps.forEach { app ->
                 Box(
                     Modifier.clip(RoundedCornerShape(13.dp))
-                        .clickable { AppRepository.launchApp(context, app.packageName) }
+                        .clickable { AppRepository.launchApp(context, app.packageName, vm.nextCascadePosition()) }
                         .padding(5.dp),
                     contentAlignment = Alignment.Center,
                 ) {

@@ -1,6 +1,9 @@
 package com.florix.launcher.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,10 +37,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.florix.launcher.LauncherViewModel
+import com.florix.launcher.data.FlorixState
 import com.florix.launcher.ui.desktop.DesktopIcons
+import com.florix.launcher.ui.desktop.DiagOverlay
+import com.florix.launcher.ui.desktop.RunningAppWindowFrame
 import com.florix.launcher.ui.desktop.Taskbar
 import com.florix.launcher.ui.desktop.WindowFrame
-import com.florix.launcher.ui.overlays.ConnectionScreen
 import com.florix.launcher.ui.overlays.ContextMenu
 import com.florix.launcher.ui.overlays.OverlayPermissionPrompt
 import com.florix.launcher.ui.overlays.QuickSettings
@@ -119,6 +124,7 @@ fun DesktopRoot(vm: LauncherViewModel, desktopModeActive: Boolean = false) {
 
             // windows
             vm.windows.filter { !it.min }.forEach { WindowFrame(vm, it) }
+            FlorixState.runningApps.filter { !it.min }.forEach { RunningAppWindowFrame(vm, it) }
         }
 
         // taskbar
@@ -129,8 +135,10 @@ fun DesktopRoot(vm: LauncherViewModel, desktopModeActive: Boolean = false) {
         if (vm.quickOpen) QuickSettings(vm)
         if (vm.taskView) TaskView(vm)
         if (vm.ctx != null) ContextMenu(vm)
-        if (vm.connection) ConnectionScreen(vm)
         if (desktopModeActive) OverlayPermissionPrompt()
+
+        // in-app diagnostics (the user has no logcat at hand)
+        Box(Modifier.align(Alignment.TopCenter)) { DiagOverlay() }
 
         // remote cursor, driven by the phone's touchpad surface (PhoneCompanion)
         if (vm.cursorVisible) {
@@ -148,9 +156,38 @@ fun DesktopRoot(vm: LauncherViewModel, desktopModeActive: Boolean = false) {
                     }
             )
         }
+
+        if (vm.showDisplayMarkers) DisplayMarkers(vm)
     }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+}
+
+/**
+ * Diagnostic overlay: a frame around the very edge of the desktop plus corner marks and the
+ * measured size. If the marks reach the monitor's physical corners, Android is filling the
+ * screen and any bars are added by the monitor itself; if they sit inside the bars, Android
+ * is rendering the wrong aspect ratio.
+ */
+@Composable
+private fun DisplayMarkers(vm: LauncherViewModel) {
+    val c = LocalFlorix.current
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().border(2.dp, c.primary))
+        listOf(
+            Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd,
+        ).forEach { corner ->
+            Box(Modifier.align(corner).size(40.dp).background(c.primary))
+        }
+        Box(
+            Modifier.align(Alignment.Center).background(c.primary).padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Text(
+                "${vm.screenW.toInt()} × ${vm.screenH.toInt()} dp",
+                fontSize = 13.sp, color = c.onPrimary,
+            )
+        }
+    }
 }
 
 @Composable

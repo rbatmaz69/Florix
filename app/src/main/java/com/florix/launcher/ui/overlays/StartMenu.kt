@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -109,7 +108,7 @@ fun StartMenu(vm: LauncherViewModel) {
                     Column(
                         Modifier.clip(RoundedCornerShape(18.dp)).hoverBg(c.surfaceHigh, RoundedCornerShape(18.dp))
                             .clickable {
-                                AppRepository.launchApp(context, app.packageName)
+                                AppRepository.launchApp(context, app.packageName, vm.nextCascadePosition())
                                 vm.closeOverlays()
                             }
                             .padding(horizontal = 6.dp, vertical = 14.dp),

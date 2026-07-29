@@ -80,7 +80,7 @@ fun QuickSettings(vm: LauncherViewModel) {
             Spacer(Modifier.size(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(dateStr(vm.now), fontSize = 12.5.sp, color = c.onSurfaceVar, modifier = Modifier.weight(1f))
-                Sym("usb", 21, c.onSurfaceVar, filled = false, modifier = Modifier.clickable { vm.connection = true; vm.quickOpen = false })
+                Sym("usb", 21, c.onSurfaceVar, filled = false)
                 Spacer(Modifier.width(14.dp))
                 Sym("power_settings_new", 21, c.onSurfaceVar, filled = false)
             }

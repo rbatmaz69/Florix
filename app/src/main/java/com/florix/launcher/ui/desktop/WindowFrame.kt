@@ -41,10 +41,6 @@ import com.florix.launcher.model.AppKind
 import com.florix.launcher.model.SnapZone
 import com.florix.launcher.model.WindowState
 import com.florix.launcher.model.appById
-import com.florix.launcher.ui.apps.BrowserApp
-import com.florix.launcher.ui.apps.FilesApp
-import com.florix.launcher.ui.apps.GenericApp
-import com.florix.launcher.ui.apps.PhotosApp
 import com.florix.launcher.ui.apps.SettingsApp
 import com.florix.launcher.ui.theme.LocalFlorix
 import com.florix.launcher.ui.theme.Sym
@@ -122,11 +118,7 @@ fun WindowFrame(vm: LauncherViewModel, win: WindowState) {
         // ----- body -----
         Box(Modifier.fillMaxSize().background(c.surface)) {
             when (app.kind) {
-                AppKind.Files -> FilesApp()
-                AppKind.Photos -> PhotosApp()
-                AppKind.Browser -> BrowserApp()
                 AppKind.Settings -> SettingsApp(vm)
-                AppKind.Generic -> GenericApp(app)
             }
 
             // resize handle (bottom-right)

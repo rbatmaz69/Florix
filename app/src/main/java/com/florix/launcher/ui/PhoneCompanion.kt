@@ -2,11 +2,13 @@ package com.florix.launcher.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +30,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.florix.launcher.LauncherViewModel
+import com.florix.launcher.data.FlorixState
+import com.florix.launcher.ui.desktop.DiagOverlay
 import com.florix.launcher.ui.theme.LocalFlorix
 import com.florix.launcher.ui.theme.Sym
 import kotlin.math.sqrt
@@ -44,6 +48,7 @@ fun PhoneCompanion(vm: LauncherViewModel) {
         Modifier.fillMaxSize().background(c.surface).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        DiagOverlay()
         Spacer(Modifier.height(24.dp))
         Box(Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(c.primaryCont), contentAlignment = Alignment.Center) {
             Sym("desktop_windows", 38, c.onPrimaryCont, filled = false)

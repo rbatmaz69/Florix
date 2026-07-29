@@ -12,6 +12,7 @@ import com.florix.launcher.model.AppKind
 import com.florix.launcher.model.Toggles
 import com.florix.launcher.model.WinRect
 import com.florix.launcher.model.WindowState
+import com.florix.launcher.model.RunningApp
 import com.florix.launcher.model.SnapZone
 import com.florix.launcher.model.appById
 import com.florix.launcher.ui.theme.Accent
@@ -36,11 +37,10 @@ class LauncherViewModel : ViewModel() {
         get() = FlorixState.accent
         set(value) { FlorixState.accent = value }
 
-    // --- session / connection ---
-    var connection by mutableStateOf(true)
-    var autoStart by mutableStateOf(true)
-    var scaling by mutableStateOf(150)
-    var inputMode by mutableStateOf("Mouse + Keyboard")
+    /** Draws a frame + corner marks on the desktop. If they touch the monitor's physical
+     *  edges, Android is already filling the screen and any remaining bars come from the
+     *  monitor's own scaler — see plan ich-m-chte-wenn-ich-lexical-pixel.md. */
+    var showDisplayMarkers by mutableStateOf(false)
 
     // --- overlays ---
     var startOpen by mutableStateOf(false)
@@ -78,15 +78,17 @@ class LauncherViewModel : ViewModel() {
     fun appByPackage(pkg: String): InstalledApp? = FlorixState.appByPackage(pkg)
 
     // --- windowing (used by Florix's own built-in screens; real apps launch externally) ---
-    var maxZ by mutableStateOf(20)
+    // maxZ is process-scoped via FlorixState so it stays shared with real-app windows,
+    // which AppRepository.launchApp tracks without going through this ViewModel.
+    var maxZ: Int
+        get() = FlorixState.maxZ
+        set(value) { FlorixState.maxZ = value }
     var snapFor by mutableStateOf<String?>(null)
     var snapPreview by mutableStateOf<SnapZone?>(null)
     val windows = mutableStateListOf<WindowState>()
 
     // --- settings / quick settings ---
     var settingsTab by mutableStateOf("Display")
-    var perfMode by mutableStateOf("Balanced")
-    var openMode by mutableStateOf("Windowed")
     var brightness by mutableStateOf(78f)
     var volume by mutableStateOf(62f)
     var toggles by mutableStateOf(Toggles())
@@ -96,7 +98,7 @@ class LauncherViewModel : ViewModel() {
 
     val battery = 64
 
-    fun topZ(): Int = windows.maxOfOrNull { it.z } ?: 0
+    fun topZ(): Int = max(windows.maxOfOrNull { it.z } ?: 0, FlorixState.runningApps.maxOfOrNull { it.z } ?: 0)
 
     private fun replace(id: String, transform: (WindowState) -> WindowState) {
         val i = windows.indexOfFirst { it.id == id }
@@ -152,10 +154,6 @@ class LauncherViewModel : ViewModel() {
     private fun defGeom(kind: AppKind): Pair<Float, Float> {
         val (w, h) = when (kind) {
             AppKind.Settings -> 760f to 540f
-            AppKind.Files -> 600f to 430f
-            AppKind.Photos -> 620f to 440f
-            AppKind.Browser -> 840f to 560f
-            AppKind.Generic -> 560f to 420f
         }
         return min(w, areaW - 40f) to min(h, areaH - 40f)
     }
@@ -204,6 +202,40 @@ class LauncherViewModel : ViewModel() {
         val zone = snapPreview
         if (zone != null) snapWin(id, zone)
         snapPreview = null
+    }
+
+    // --- windows for real external apps (best-effort placeholders; actual on-screen
+    // rendering/size of the foreign app is OS-controlled, see AppRepository.launchApp) ---
+    private fun replaceRunning(pkg: String, transform: (RunningApp) -> RunningApp) {
+        val i = FlorixState.runningApps.indexOfFirst { it.packageName == pkg }
+        if (i >= 0) FlorixState.runningApps[i] = transform(FlorixState.runningApps[i])
+    }
+
+    fun focusRunning(pkg: String) {
+        maxZ += 1
+        replaceRunning(pkg) { it.copy(z = maxZ, min = false) }
+    }
+
+    fun minimizeRunning(pkg: String) = replaceRunning(pkg) { it.copy(min = true) }
+
+    fun moveRunningWin(pkg: String, x: Float, y: Float) {
+        val nx = x.coerceIn(-200f, areaW - 120f)
+        val ny = y.coerceIn(0f, areaH - 44f)
+        replaceRunning(pkg) { it.copy(x = nx, y = ny) }
+    }
+
+    fun resizeRunningWin(pkg: String, w: Float, h: Float) {
+        replaceRunning(pkg) { it.copy(w = max(340f, w), h = max(240f, h)) }
+    }
+
+    /** Cascade position/size for a freshly launched real app, same offset pattern as openApp(). */
+    fun nextCascadePosition(): WinRect {
+        val gw = min(560f, areaW - 40f)
+        val gh = min(420f, areaH - 40f)
+        val n = windows.size + FlorixState.runningApps.size
+        val x = max(20f, min(70f + n * 36f, areaW - gw - 30f))
+        val y = max(20f, min(56f + n * 30f, areaH - gh - 30f))
+        return WinRect(x, y, gw, gh)
     }
 
     fun tog(key: String) { toggles = toggles.toggled(key) }

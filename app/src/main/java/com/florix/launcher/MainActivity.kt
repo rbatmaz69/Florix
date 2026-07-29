@@ -3,6 +3,7 @@ package com.florix.launcher
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.util.Log
 import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +14,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.florix.launcher.data.AppRepository
+import com.florix.launcher.data.DiagLog
+import com.florix.launcher.data.DisplayModeSwitcher
+import com.florix.launcher.data.DisplayProbe
+import com.florix.launcher.data.FlorixState
 import com.florix.launcher.display.DesktopPresentation
 import com.florix.launcher.service.OverlayTaskbarService
 import com.florix.launcher.ui.DesktopRoot
@@ -78,29 +83,47 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         displayManager.unregisterDisplayListener(displayListener)
-        presentation?.dismiss()
-        presentation = null
+        dismissPresentation()
     }
 
-    private fun externalDisplay(): Display? {
-        val presentations = displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-        if (presentations.isNotEmpty()) return presentations.first()
-        return displayManager.displays.firstOrNull { it.displayId != Display.DEFAULT_DISPLAY }
+    private fun dismissPresentation() {
+        presentation?.dismiss()
+        presentation = null
+        DisplayModeSwitcher.retryOnLiveWindow = null
+        DisplayModeSwitcher.resetOnLiveWindow = null
     }
+
+    /** The monitor — never a Florix-owned virtual display, which also carries
+     *  FLAG_PRESENTATION and would otherwise be mistaken for it. */
+    private fun externalDisplay(): Display? = DisplayProbe.externalDisplay(this)
 
     private fun syncExternalDisplay() {
         val ext = externalDisplay()
         if (ext != null) {
             if (presentation?.display?.displayId != ext.displayId) {
                 presentation?.dismiss()
-                presentation = DesktopPresentation(this, ext, vm).also { it.show() }
+                // show() throws InvalidDisplayException if the display vanishes in between —
+                // this runs from a DisplayListener callback, so an escape would kill the app.
+                presentation = DesktopPresentation(this, ext, vm).also { p ->
+                    runCatching { p.show() }.onFailure {
+                        Log.w("Florix", "Presentation.show() failed", it)
+                        DiagLog.log("Desktop-Fenster auf dem Monitor abgelehnt: ${it.javaClass.simpleName}")
+                        presentation = null
+                    }
+                }
+                // Let the settings UI retry the 16:9 mode request on the live window.
+                presentation?.let { p ->
+                    DisplayModeSwitcher.retryOnLiveWindow = { DisplayModeSwitcher.tryApply(ext, p.window) }
+                    DisplayModeSwitcher.resetOnLiveWindow = { DisplayModeSwitcher.clear(p.window) }
+                }
             }
             externalActive = true
+            FlorixState.externalDisplayId = ext.displayId
             OverlayTaskbarService.startIfPermitted(this)
         } else {
-            presentation?.dismiss()
-            presentation = null
+            dismissPresentation()
             externalActive = false
+            FlorixState.externalDisplayId = null
             OverlayTaskbarService.stop(this)
         }
     }

@@ -1,5 +1,9 @@
 package com.florix.launcher.ui.apps
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.view.Display
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,24 +25,28 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.florix.launcher.LauncherViewModel
-import com.florix.launcher.ui.components.SegButton
+import com.florix.launcher.data.DisplayModeSwitcher
+import com.florix.launcher.data.DisplayProbe
+import com.florix.launcher.data.FlorixState
 import com.florix.launcher.ui.components.ToggleRow
 import com.florix.launcher.ui.theme.LocalFlorix
 import com.florix.launcher.ui.theme.Sym
 
 private val navDef = listOf(
     Triple("Display", "desktop_windows", "Display"),
-    Triple("Monitors", "screen_share", "Monitors"),
-    Triple("Input", "keyboard", "Input devices"),
-    Triple("Performance", "speed", "Performance"),
-    Triple("Apps", "apps", "App behavior"),
 )
 
 @Composable
@@ -76,13 +84,7 @@ fun SettingsApp(vm: LauncherViewModel) {
         Column(
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 30.dp, vertical = 26.dp)
         ) {
-            when (vm.settingsTab) {
-                "Display" -> DisplayPanel(vm)
-                "Monitors" -> MonitorsPanel(vm)
-                "Input" -> InputPanel(vm)
-                "Performance" -> PerformancePanel(vm)
-                "Apps" -> AppsPanel(vm)
-            }
+            DisplayPanel(vm)
         }
     }
 }
@@ -105,7 +107,19 @@ private fun Card(content: @Composable () -> Unit) {
 @Composable
 private fun DisplayPanel(vm: LauncherViewModel) {
     val c = LocalFlorix.current
-    PanelHeader("Display & Scaling", "Configure the external display connected over USB-C.")
+    val context = LocalContext.current
+    var probeTick by remember { mutableIntStateOf(0) }
+    val snapshots = remember(FlorixState.externalDisplayId, DisplayModeSwitcher.modeRequested, probeTick) {
+        DisplayProbe.snapshotAll(context)
+    }
+    val ext = snapshots.firstOrNull { it.id != Display.DEFAULT_DISPLAY && !it.name.contains("FlorixMirror", true) }
+    val diagnosis = remember(snapshots) {
+        val def = snapshots.firstOrNull { it.id == Display.DEFAULT_DISPLAY }
+        if (def == null) null else DisplayProbe.classify(def, ext, null)
+    }
+
+    PanelHeader("Display & Scaling", "Real values read from the attached displays — no mock data.")
+
     // monitor card
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surfaceCont)
@@ -117,42 +131,130 @@ private fun DisplayPanel(vm: LauncherViewModel) {
             Sym("desktop_windows", 28, c.onPrimaryCont, filled = false)
         }
         Column(Modifier.weight(1f)) {
-            Text("DELL U2723QE", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
-            Text("Primary · 3840 × 2160 · 60 Hz · HDR", fontSize = 12.5.sp, color = c.onSurfaceVar)
+            Text(ext?.name ?: "No external display", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
+            Text(
+                if (ext != null)
+                    "${ext.realW} × ${ext.realH} · ${"%.0f".format(ext.refreshHz)} Hz · ${ext.supportedModes.size} Modi"
+                else "Connect a monitor over USB-C",
+                fontSize = 12.5.sp, color = c.onSurfaceVar,
+            )
         }
-        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(c.primaryCont).padding(horizontal = 14.dp, vertical = 6.dp)) {
-            Text("Connected", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimaryCont)
+        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (ext != null) c.primaryCont else c.surfaceHigh).padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Text(
+                if (ext != null) "Connected" else "Not connected",
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                color = if (ext != null) c.onPrimaryCont else c.onSurfaceVar,
+            )
         }
     }
     Spacer(Modifier.height(14.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        InfoCard(Modifier.weight(1f), "Resolution", "3840 × 2160 (4K)")
-        InfoCard(Modifier.weight(1f), "Refresh rate", "60 Hz")
+        InfoCard(
+            Modifier.weight(1f), "Monitor logical",
+            if (ext != null) "${ext.realW} × ${ext.realH} (${DisplayProbe.ratioLabel(ext.realW, ext.realH)})" else "—",
+        )
+        InfoCard(
+            Modifier.weight(1f), "Monitor panel mode",
+            if (ext != null && ext.modeW > 0) "${ext.modeW} × ${ext.modeH} (${DisplayProbe.ratioLabel(ext.modeW, ext.modeH)})" else "—",
+        )
     }
+
+    // --- 16:9 output mode --------------------------------------------------------------
     Spacer(Modifier.height(18.dp))
     Card {
         Column {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("UI scaling", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
-                Text("${vm.scaling}%", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
+            val best = remember(ext, probeTick) {
+                DisplayProbe.externalDisplay(context)?.let { DisplayModeSwitcher.best169Mode(it) }
             }
-            Text("Larger values make text and apps bigger on the monitor.", fontSize = 12.5.sp, color = c.onSurfaceVar, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
-            Slider(
-                value = vm.scaling.toFloat(),
-                onValueChange = { vm.scaling = (Math.round(it / 25f) * 25) },
-                valueRange = 100f..200f, steps = 3,
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("16:9 output mode", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
+                Text(
+                    if (DisplayModeSwitcher.modeRequested) "requested" else "auto",
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (DisplayModeSwitcher.modeRequested) c.primary else c.onSurfaceVar,
+                )
+            }
+            Text(
+                if (best != null)
+                    "Asks the monitor for ${best.physicalWidth} × ${best.physicalHeight} @ " +
+                        "${"%.0f".format(best.refreshRate)} Hz. Public API only — nothing is changed " +
+                        "system-wide and the request disappears when you unplug."
+                else
+                    "No 16:9 mode to pick from. That means the monitor is mirroring the tablet's " +
+                        "16:10 panel rather than running as its own display — an app without system " +
+                        "rights cannot change that. Try Aspect → Fill in the monitor's own menu.",
+                fontSize = 12.5.sp, color = c.onSurfaceVar, lineHeight = 17.sp,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("100%", "125%", "150%", "175%", "200%").forEach {
-                    Text(it, fontSize = 11.sp, color = c.outline)
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionChip(
+                    label = "Try 16:9",
+                    enabled = best != null && DisplayModeSwitcher.retryOnLiveWindow != null,
+                ) { DisplayModeSwitcher.retryOnLiveWindow?.invoke(); probeTick++ }
+                ActionChip(
+                    label = "Back to auto",
+                    enabled = DisplayModeSwitcher.resetOnLiveWindow != null,
+                ) { DisplayModeSwitcher.resetOnLiveWindow?.invoke(); probeTick++ }
+            }
+            DisplayModeSwitcher.lastResult?.let {
+                Text(it, fontSize = 11.5.sp, color = c.onSurfaceVar, modifier = Modifier.padding(top = 10.dp))
             }
         }
     }
+
+    // --- diagnosis --------------------------------------------------------------------
+    Spacer(Modifier.height(18.dp))
+    Card {
+        Column {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Diagnosis", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionChip(label = "Refresh", enabled = true) { probeTick++ }
+                    ActionChip(label = "Copy", enabled = true) {
+                        val dump = buildString {
+                            appendLine(diagnosis?.text ?: "—")
+                            appendLine()
+                            snapshots.forEach { appendLine(it.describe()) }
+                            DisplayModeSwitcher.lastResult?.let { appendLine(); appendLine(it) }
+                        }
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("Florix display diagnosis", dump))
+                    }
+                }
+            }
+            Text(
+                diagnosis?.text ?: "Noch keine Diagnose — Monitor anschließen.",
+                fontSize = 12.5.sp, color = c.onSurfaceVar, lineHeight = 17.sp,
+                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
+            )
+            snapshots.forEach { s ->
+                Text(
+                    s.describe(),
+                    fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = c.onSurfaceVar,
+                    lineHeight = 15.sp, modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+        }
+    }
+
     Spacer(Modifier.height(14.dp))
-    ToggleRow("HDR", "High dynamic range output", vm.toggles.hdr) { vm.tog("hdr") }
-    Spacer(Modifier.height(10.dp))
-    ToggleRow("Night light", "Warmer colors after sunset", vm.toggles.nightlight) { vm.tog("nightlight") }
+    ToggleRow("Corner markers on monitor", "Draws a frame and corner marks on the desktop — if they touch the monitor's edges, Android already fills it.", vm.showDisplayMarkers) { vm.showDisplayMarkers = !vm.showDisplayMarkers }
+}
+
+@Composable
+private fun ActionChip(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val c = LocalFlorix.current
+    Box(
+        Modifier.clip(RoundedCornerShape(20.dp))
+            .background(if (enabled) c.primaryCont else c.surfaceHigh)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+    ) {
+        Text(
+            label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            color = if (enabled) c.onPrimaryCont else c.outline,
+        )
+    }
 }
 
 @Composable
@@ -167,127 +269,3 @@ private fun InfoCard(modifier: Modifier, label: String, value: String) {
     }
 }
 
-@Composable
-private fun MonitorsPanel(vm: LauncherViewModel) {
-    val c = LocalFlorix.current
-    PanelHeader("Monitor arrangement", "Drag to arrange how displays are positioned.")
-    Row(
-        Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)).background(c.surfaceLow)
-            .border(1.dp, c.outlineVar, RoundedCornerShape(16.dp)),
-        horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            Modifier.width(230.dp).height(130.dp).clip(RoundedCornerShape(10.dp)).background(c.primaryCont)
-                .border(2.dp, c.primary, RoundedCornerShape(10.dp)),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-        ) {
-            Sym("desktop_windows", 30, c.onPrimaryCont, filled = false)
-            Text("1 · External 4K", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimaryCont, modifier = Modifier.padding(top = 6.dp))
-            Text("Primary", fontSize = 11.sp, color = c.onPrimaryCont)
-        }
-        Column(
-            Modifier.width(74.dp).height(130.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceHigh)
-                .border(2.dp, c.outline, RoundedCornerShape(10.dp)),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-        ) {
-            Sym("smartphone", 24, c.onSurfaceVar, filled = false)
-            Text("2 · Phone", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = c.onSurfaceVar, modifier = Modifier.padding(top = 5.dp))
-        }
-    }
-    Spacer(Modifier.height(22.dp))
-    ToggleRow("Extend desktop", "Use the phone as a second screen", vm.toggles.extend) { vm.tog("extend") }
-    Spacer(Modifier.height(10.dp))
-    ToggleRow("Mirror displays", "Show the same content on both", vm.toggles.mirror) { vm.tog("mirror") }
-}
-
-@Composable
-private fun InputPanel(vm: LauncherViewModel) {
-    val c = LocalFlorix.current
-    PanelHeader("Input devices", "Mouse, keyboard and trackpad connected to the dock.")
-    DeviceCard("keyboard", "Logitech MX Keys", "Bluetooth · 88%")
-    Spacer(Modifier.height(10.dp))
-    DeviceCard("mouse", "USB Optical Mouse", "Wired · via dock")
-    Spacer(Modifier.height(18.dp))
-    Card {
-        Column {
-            Text("Pointer speed", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.onSurface, modifier = Modifier.padding(bottom = 8.dp))
-            Slider(value = 60f, onValueChange = {}, valueRange = 0f..100f)
-        }
-    }
-    Spacer(Modifier.height(14.dp))
-    ToggleRow("Natural scrolling", "Content follows finger / wheel direction", vm.toggles.natscroll) { vm.tog("natscroll") }
-    Spacer(Modifier.height(10.dp))
-    ToggleRow("Use phone as trackpad", "Turn the phone screen into a touchpad", vm.toggles.phonepad) { vm.tog("phonepad") }
-}
-
-@Composable
-private fun DeviceCard(icon: String, name: String, detail: String) {
-    val c = LocalFlorix.current
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surfaceCont).padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Sym(icon, 24, c.onSurfaceVar, filled = false)
-        Column(Modifier.weight(1f)) {
-            Text(name, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.onSurface)
-            Text(detail, fontSize = 12.sp, color = c.onSurfaceVar)
-        }
-        Text("Active", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color(0xFF1F8A5B))
-    }
-}
-
-@Composable
-private fun PerformancePanel(vm: LauncherViewModel) {
-    val c = LocalFlorix.current
-    PanelHeader("Performance", "Balance speed, battery and thermals while docked.")
-    val modes = listOf(
-        "Battery saver" to "Reduce performance to extend battery",
-        "Balanced" to "Recommended for most tasks",
-        "Performance" to "Maximum speed while charging",
-    )
-    modes.forEach { (label, desc) ->
-        val on = vm.perfMode == label
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(if (on) c.primaryCont else c.surfaceCont)
-                .border(1.dp, if (on) c.primary else c.outlineVar, RoundedCornerShape(16.dp))
-                .clickable { vm.perfMode = label }
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(label, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = if (on) c.onPrimaryCont else c.onSurface)
-                Text(desc, fontSize = 12.5.sp, color = if (on) c.onPrimaryCont else c.onSurface)
-            }
-            Sym(if (on) "radio_button_checked" else "radio_button_unchecked", 22, if (on) c.primary else c.outline, filled = false)
-        }
-        Spacer(Modifier.height(10.dp))
-    }
-    Spacer(Modifier.height(8.dp))
-    ToggleRow("Limit background apps", "Pause idle mobile apps to save power", vm.toggles.bglimit) { vm.tog("bglimit") }
-    Spacer(Modifier.height(10.dp))
-    ToggleRow("Hardware acceleration", "Use the GPU for window compositing", vm.toggles.hwaccel) { vm.tog("hwaccel") }
-}
-
-@Composable
-private fun AppsPanel(vm: LauncherViewModel) {
-    val c = LocalFlorix.current
-    PanelHeader("App behavior", "How apps open and adapt in desktop mode.")
-    Card {
-        Column {
-            Text("Open apps in", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.onSurface, modifier = Modifier.padding(bottom = 14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf("Windowed", "Maximized").forEach { label ->
-                    SegButton(label, vm.openMode == label, Modifier.weight(1f)) { vm.openMode = label }
-                }
-            }
-        }
-    }
-    Spacer(Modifier.height(14.dp))
-    ToggleRow("Remember window positions", "Restore size and place on next launch", vm.toggles.remember) { vm.tog("remember") }
-    Spacer(Modifier.height(10.dp))
-    ToggleRow("Force desktop layout", "Request wide layouts from mobile apps", vm.toggles.forcedesktop) { vm.tog("forcedesktop") }
-    Spacer(Modifier.height(10.dp))
-    ToggleRow("Auto-hide taskbar", "Hide the shelf when not in use", vm.toggles.autohide) { vm.tog("autohide") }
-}

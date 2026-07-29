@@ -12,6 +12,8 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.florix.launcher.LauncherViewModel
+import com.florix.launcher.data.DisplayModeSwitcher
+import com.florix.launcher.data.DiagLog
 import com.florix.launcher.ui.DesktopRoot
 import com.florix.launcher.ui.theme.FlorixTheme
 
@@ -40,6 +42,11 @@ class DesktopPresentation(
             }
         }
         setContentView(composeView)
+
+        // Ask the monitor for a 16:9 output mode. preferredDisplayModeId applies to the display
+        // this window lives on, and dies with the window — nothing to clean up later.
+        DisplayModeSwitcher.tryApply(display, window)
+        DisplayModeSwitcher.lastResult?.let { DiagLog.log(it) }
 
         // Bridges taps from the phone's touchpad surface into real touch
         // events on this window, so the existing clickable composables
